@@ -1,65 +1,122 @@
-import Image from "next/image";
+"use client";
+
+import { useState, useCallback, useMemo, useEffect, useRef } from "react";
+import Header from "@/components/Header";
+import PanelLoading from "@/components/LoadingOverlay";
+import TranscriptPanel from "@/components/TranscriptPanel";
+import ArtefactPanel from "@/components/ArtefactPanel";
+import GraphPanel from "@/components/GraphPanel";
+import ResizeHandle from "@/components/ResizeHandle";
+import JsonDrawer from "@/components/JsonDrawer";
+import { SAMPLE_TRANSCRIPT } from "@/lib/sample-transcript";
+import { useExtraction } from "@/lib/use-extraction";
+import { computeHighlightSpans } from "@/lib/highlight";
+import type { ExtractionResult } from "@/lib/types";
+
+const MIN_PANEL_WIDTH = 200;
 
 export default function Home() {
+  const [transcript, setTranscript] = useState("");
+  const [result, setResult] = useState<ExtractionResult | null>(null);
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [jsonDrawerOpen, setJsonDrawerOpen] = useState(false);
+  const [leftWidth, setLeftWidth] = useState(350);
+  const [rightWidth, setRightWidth] = useState(380);
+
+  const extraction = useExtraction((data) => setResult(data));
+  const loading = extraction.isPending;
+  const error = extraction.error?.message ?? null;
+
+  // Auto-load sample and extract on first visit
+  const hasAutoStarted = useRef(false);
+  useEffect(() => {
+    if (hasAutoStarted.current) return;
+    hasAutoStarted.current = true;
+    setTranscript(SAMPLE_TRANSCRIPT);
+    extraction.mutate(SAMPLE_TRANSCRIPT);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const highlightSpans = useMemo(
+    () => computeHighlightSpans(transcript, selectedNodeId, result),
+    [transcript, selectedNodeId, result]
+  );
+
+  const handleLoadSample = useCallback(() => {
+    setTranscript(SAMPLE_TRANSCRIPT);
+    setResult(null);
+    setSelectedNodeId(null);
+    extraction.reset();
+  }, [extraction]);
+
+  const handleExtract = useCallback(() => {
+    setResult(null);
+    setSelectedNodeId(null);
+    extraction.mutate(transcript);
+  }, [transcript, extraction]);
+
+  const handleSelectNode = useCallback((id: string | null) => {
+    setSelectedNodeId((prev) => (prev === id ? null : id));
+  }, []);
+
+  const handleResizeLeft = useCallback((delta: number) => {
+    setLeftWidth((w) => Math.max(MIN_PANEL_WIDTH, w + delta));
+  }, []);
+
+  const handleResizeRight = useCallback((delta: number) => {
+    setRightWidth((w) => Math.max(MIN_PANEL_WIDTH, w - delta));
+  }, []);
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex min-h-screen w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <div className="flex flex-col h-screen bg-zinc-50">
+      <Header
+        onLoadSample={handleLoadSample}
+        onExtract={handleExtract}
+        onToggleJson={() => setJsonDrawerOpen((o) => !o)}
+        loading={loading}
+        hasTranscript={transcript.trim().length >= 50}
+        hasResult={!!result}
+      />
+
+      {error && (
+        <div className="px-6 py-2 bg-red-50 border-b border-red-200 text-red-700 text-sm">
+          {error}
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+      )}
+
+      <main className="flex-1 flex overflow-hidden">
+        <div style={{ width: leftWidth }} className="shrink-0 overflow-hidden">
+          <TranscriptPanel
+            transcript={transcript}
+            onTranscriptChange={setTranscript}
+            highlightSpans={highlightSpans}
+            isEditable={!result}
+          />
+        </div>
+        <ResizeHandle onResize={handleResizeLeft} />
+        <div className="flex-1 min-w-0 overflow-hidden relative">
+          {loading && <PanelLoading />}
+          <ArtefactPanel
+            result={result}
+            selectedNodeId={selectedNodeId}
+            onSelectNode={handleSelectNode}
+          />
+        </div>
+        <ResizeHandle onResize={handleResizeRight} />
+        <div style={{ width: rightWidth }} className="shrink-0 overflow-hidden relative">
+          {loading && <PanelLoading message="Building graph..." />}
+          <GraphPanel
+            result={result}
+            selectedNodeId={selectedNodeId}
+            onSelectNode={handleSelectNode}
+          />
         </div>
       </main>
+
+      <JsonDrawer
+        open={jsonDrawerOpen}
+        onClose={() => setJsonDrawerOpen(false)}
+        result={result}
+      />
     </div>
   );
 }

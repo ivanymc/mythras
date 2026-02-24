@@ -26,7 +26,7 @@ export default function JsonDrawer({ open, onClose, result }: JsonDrawerProps) {
   return (
     <div className="fixed inset-0 z-50 flex">
       <div className="absolute inset-0 bg-black/30" onClick={onClose} />
-      <div className="relative ml-auto w-[600px] max-w-[80vw] h-full bg-white shadow-2xl flex flex-col">
+      <div className="relative ml-auto w-150 max-w-[80vw] h-full bg-white shadow-2xl flex flex-col">
         <div className="flex items-center justify-between px-4 py-3 border-b border-zinc-200">
           <h2 className="text-xs font-semibold text-zinc-500 uppercase tracking-wider">
             Extraction JSON
